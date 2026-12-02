@@ -1,5 +1,6 @@
 # Downloaded source archive (the extracted source is tracked)
 /robosimstudio-main.zip
+/.deployment/
 
 # Python bytecode, native extensions, and virtual environments
 __pycache__/
@@ -14,8 +15,10 @@ __pypackages__/
 .Python
 
 # Python packaging and build output; keep dependency lockfiles tracked
-build/
-dist/
+/build/
+/robosimstudio/build/
+/dist/
+/robosimstudio/dist/
 *.egg-info/
 *.egg
 .eggs/
