@@ -1,0 +1,309 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robosimstudio"
+dynamic = ["version"]
+description = "An open interactive toolkit that accelerates human and agentic physics-based Real2Sim of Robot Manipulation Tasks"
+readme = "README.md"
+# The project is Apache-2.0; the robot models under assets/ and the vendored cage
+# cutter keep their own licences (MIT, BSD-2-Clause, BSD-3-Clause), each in a
+# LICENSE beside its files and listed in NOTICE.
+license = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause"
+license-files = [
+    "LICENSE",
+    "NOTICE",
+    "assets/embodiments/*/LICENSE*",
+    "assets/embodiments/*/*/LICENSE*",
+    "robosimstudio_materials/cutting/cagecut/LICENSE",
+]
+requires-python = ">=3.12"
+authors = [{ name = "Kaiyuan Chen" }]
+keywords = ["robotics", "simulation", "manipulation", "deformable", "newton", "real-to-sim"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    # [sim] carries mujoco and mujoco-warp, which the default rigid solver needs
+    # at runtime; newton imports them lazily, so a bare "newton" resolves and
+    # then cannot step an arm.
+    "newton[sim]>=1.7,<1.8",
+    "numpy",
+    # ModelBuilder.approximate_meshes(method="convex_hull") imports scipy.spatial
+    # at call time, and every scene with a hand in it calls it.
+    "scipy>=1.11.0",
+    # The episode recorder and the studio's video export. The [ffmpeg] marker is
+    # the point: bare imageio imports and then cannot open an mp4.
+    "imageio[ffmpeg]",
+    # The browser page. rss.view(sim) is how a scene is looked at and taken hold
+    # of, so it is part of the base install.
+    "viser>=1.0.30",
+    # The YAM's fingertips are cut into convex pieces when the arm is built, so
+    # every scene with a YAM in it needs this. Pinned: the pieces, and with them
+    # the contact shapes, change between versions.
+    "coacd==1.0.11",
+    # A cloth or soft mesh with simplify_faces set is coarsened by trimesh's
+    # simplify_quadric_decimation, which imports this at call time.
+    "fast_simplification",
+    # The IK solver. Every arm is solved by PyRoKi from its URDF (jax, jaxls,
+    # yourdfpy come with it); an arm that ships no URDF falls back to Newton's
+    # own solver without being asked. Pinned to a commit because PyPI has no
+    # pyroki to name, which is also why this wheel cannot be published to an
+    # index until it does (hatch's allow-direct-references below).
+    "pyroki @ git+https://github.com/chungmin99/pyroki.git@95afccc22658c461ab1042a048ae4e9c24bc2a47",
+]
+
+[project.optional-dependencies]
+# The FEM engine behind rss.sponge: a CPU, fully implicit solver co-simulated
+# beside the Newton arm. It ships wheels for Python 3.12 only, and none for
+# Linux on ARM; on any other interpreter or platform the extra resolves to
+# nothing and a sponge scene says so.
+superdex = ["superdex-physics==1.0.*; python_version == '3.12' and (sys_platform != 'linux' or platform_machine != 'aarch64')"]
+# No GPU. Nothing to switch on: a scene built where there is no CUDA runs on the
+# CPU by itself (robosimstudio/machine.py), MuJoCo's C library stepping the arm
+# and rigid bodies -- it comes with newton[sim] -- and Newton's tiled tracer
+# rendering. This adds what serves cloth, bags, rope and soft bodies there: SuperDex.
+# From a checkout, leave out the 1.8 GB rtx group nothing on a CPU uses:
+# uv sync --extra cpu --no-group rtx (or UV_NO_GROUP=rtx).
+cpu = ["robosimstudio[superdex]"]
+# Genesis as a second foreign engine: its IPC coupler for cloth and soft bodies,
+# its SPH for water. Install it in a virtual environment of its own: it moves
+# twenty packages, and trimesh is pinned below 5 here because genesis-world
+# otherwise drags it across a major version. From the checkout, with the
+# checkout itself on the path rather than installed:
+#   uv export --frozen --extra genesis --extra dev --no-group rtx --no-emit-project --no-hashes > /tmp/greq.txt
+#   uv venv --python 3.12 /tmp/gvenv && uv pip install --python /tmp/gvenv/bin/python -r /tmp/greq.txt
+#   PYTHONPATH=$PWD CUDA_VISIBLE_DEVICES=0 QD_VISIBLE_DEVICE=0 /tmp/gvenv/bin/python -m unittest tests.test_genesis
+# genesis-world 1.3.3 resolves beside newton 1.7 and mujoco 3.15 in this lock.
+genesis = [
+    "genesis-world==1.3.*",
+    "torch",
+    "trimesh<5",
+    "pyuipc>=0.0.26; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+# The OVRTX path-traced renderer. Pinned: its render-var names and readback API
+# are private surface. pyglet is here because Newton's viewer camera imports
+# pyglet.math at call time. Newton 1.7's ViewerRTX drives OVRTX 0.4 and newer
+# through OVStage's scene interface and refuses to start without it. OVStage
+# 0.1.1 is the oldest Newton accepts; ovrtx 0.4.0 cannot populate a stage
+# through it ("Stage reader/writer legacy interface is unavailable"), and 0.4.1
+# can. A checkout run through uv installs these without being asked -- the
+# `rtx` group below -- and a GPU without RT cores renders with `tiled` either
+# way (robosimstudio.solvers.render.choose_renderer).
+rtx = ["ovrtx==0.4.1.*", "ovstage==0.1.1.*", "usd-core", "pyglet"]
+# USD scene import.
+usd = ["newton[importers]"]
+# The Feetech motor bus behind leader-arm teleoperation.
+lerobot-feetech = ["lerobot[feetech]"]
+# The graph runtime robosimstudio_policy_agent runs a policy with, pinned by git below.
+# Importing its connector reads h5py and pydantic; transformers serves the
+# optional SAM 3 segmentation tool. The runtime itself requires torch and cuRobo,
+# so this extra is large.
+gap = [
+    "graph-as-policy",
+    "graph-as-policy-core",
+    "h5py",
+    "pydantic",
+    "msgpack",
+    "msgpack-numpy",
+    "transformers>=5.0",
+]
+# The collision-aware planner behind `motion="plan"`. [cu12] adds cuda-core,
+# which compiles its kernels at first use.
+curobo = ["nvidia-curobo[cu12]"]
+# newton-usd-schemas is what add_usd needs to import a stage with physics on it
+# (the SimReady tests); usd-core itself comes with the default rtx group.
+dev = ["ruff==0.16.1", "pyyaml", "newton-usd-schemas"]
+
+# What `uv sync` and `uv run` install from a checkout without being asked
+# (default-groups below): the [rtx] extra, so a GPU that can path trace does.
+# It is 1.8 GB from NVIDIA's index; on a GPU without RT cores it is never
+# imported, and UV_NO_GROUP=rtx (or --no-group rtx) leaves it out. A group rather
+# than a base dependency, because pip needs NVIDIA's index named to find ovrtx.
+# ovrtx ships wheels for Linux (glibc 2.35+, x86_64 and aarch64) and Windows only,
+# so the marker keeps a macOS checkout installable.
+#
+# media: the clips the example READMEs show; scripts/record_examples.py films the
+# studio page in a headless Chromium. Never part of the package, and not a
+# default group, so a plain `uv sync` leaves it out.
+[dependency-groups]
+rtx = ["robosimstudio[rtx]; sys_platform == 'linux' or sys_platform == 'win32'"]
+media = ["playwright>=1.55", "pillow"]
+
+[project.urls]
+Homepage = "https://robosimstudio.github.io/"
+Paper = "https://arxiv.org/abs/2610.18835"
+Repository = "https://github.com/robosimstudio/robosimstudio"
+Issues = "https://github.com/robosimstudio/robosimstudio/issues"
+
+# The version is stated once, in the package, and read from there.
+# pyroki is a git reference, which hatchling refuses to put in a wheel unless told
+# the project means it. It does: this wheel is installed from a checkout, not an index.
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.version]
+path = "robosimstudio/_version.py"
+
+# Six packages, one distribution: the library, the kinds of deformable thing it
+# ships (cloth, soft bodies, the rope), the browser page over it, the real-to-sim
+# page a coding agent drives, the benchmark (tasks, goals, the run harness) and
+# the policy agent (a graph as the policy). Imports go one way: the library names
+# neither the materials, the studio nor the agents, and the materials name only
+# the library.
+[tool.hatch.build.targets.wheel]
+packages = [
+    "robosimstudio",
+    "robosimstudio_bench",
+    "robosimstudio_materials",
+    "robosimstudio_policy_agent",
+    "robosimstudio_real2sim_agent",
+    "robosimstudio_studio",
+]
+
+# Robot assets sit beside the packages in a checkout. A wheel has no repository
+# root to climb to, so it carries a copy where robosimstudio/paths.py looks last.
+[tool.hatch.build.targets.wheel.force-include]
+"assets" = "robosimstudio/assets"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/robosimstudio",
+    "/robosimstudio_bench",
+    "/robosimstudio_materials",
+    "/robosimstudio_policy_agent",
+    "/robosimstudio_real2sim_agent",
+    "/robosimstudio_studio",
+    "/assets",
+    "/examples",
+    "/tests",
+    "/scripts",
+    "/README.md",
+    "/LICENSE",
+    "/NOTICE",
+    "/CITATION.cff",
+]
+
+# NVIDIA's index, for ovrtx only: PyPI does not carry it. Explicit, so nothing
+# else may come from it.
+[tool.uv.sources]
+ovrtx = { index = "nvidia" }
+# The graph runtime at the revision every graph here was measured against.
+graph-as-policy = { git = "https://github.com/KeplerC/graph-as-policy.git", rev = "06dd6193e13eab816123febef1369deda0849d91" }
+graph-as-policy-core = { git = "https://github.com/KeplerC/graph-as-policy.git", rev = "06dd6193e13eab816123febef1369deda0849d91", subdirectory = "gap-core" }
+nvidia-curobo = { git = "https://github.com/NVlabs/curobo.git", tag = "v0.8.0" }
+
+[[tool.uv.index]]
+name = "nvidia"
+url = "https://pypi.nvidia.com"
+explicit = true
+
+# The graph runtime also requires its own simulator stack (LIBERO, robosuite,
+# gym, bddl) and pins mujoco 3.6. Nothing robosimstudio_policy_agent imports from it
+# loads any of those, so they are dropped, and mujoco follows Newton.
+[tool.uv]
+default-groups = ["rtx"]
+override-dependencies = [
+    "PyOpenGL>=3.1.7",
+    "libero; sys_platform == 'never'",
+    "robosuite; sys_platform == 'never'",
+    "gym; sys_platform == 'never'",
+    "bddl; sys_platform == 'never'",
+    "mujoco~=3.15.0",
+]
+
+# Skill registries a graph's subgraphs may name, in gap's own convention: a
+# clone of open-robot-skills beside this checkout. Optional, and only a default:
+# a subgraph whose skill is "generic" needs none, a missing directory matters
+# only to a graph that names a bundle, and $GAP_SKILLS_PATH overrides it.
+[tool.gap]
+registries = ["../open-robot-skills"]
+
+# Ruff config is copied from Newton's own, so a file that lints clean here lints
+# clean there.
+[tool.ruff]
+cache-dir = ".cache/ruff"
+line-length = 120
+indent-width = 4
+# Vendored as it was released (MIT, tabs and all): the walk-on-spheres cage cutter the cutting kind drives.
+extend-exclude = ["robosimstudio_materials/cutting/cagecut"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "I",   # isort
+    "F",   # pyflakes
+    "W",   # pycodestyle warnings
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "NPY", # NumPy-specific rules
+    "PLC", # pylint convention
+    "PLE", # pylint error
+    "PLW", # pylint warning
+    "UP",  # pyupgrade
+    "RUF", # ruff-specific rules
+    "TID253", # banned module-level imports
+]
+ignore = [
+    "E501",   # long lines, as Newton does
+    # Function-local imports are this tree's convention, not a smell: every
+    # optional backend is imported inside the function that needs it so a base
+    # install never pays for it. The banned-module-level-imports list below is
+    # what keeps optional backends out of module scope.
+    "PLC0415",
+    "E741",   # Warp often uses l as a variable name
+    "UP018",  # Warp kernels often use float(val) and int(val)
+    "RUF046", # Warp kernels often use int(val)
+    "F811",   # Warp kernel/function overloads
+    "TC001",
+    "TC002",
+    "TC003",
+    "F821",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Examples set env vars and pick GL platforms before importing, as Newton's do.
+"examples/**/*" = ["E402", "TID253"]
+# A kind is read top to bottom in numbered sections, and a section's imports sit
+# at the section that uses them, as they did when the files were examples.
+"robosimstudio_materials/**/*" = ["E402"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Everything optional is imported inside the function that needs it, so a base
+# install never pays for a backend it does not use.
+banned-module-level-imports = [
+    "coacd",
+    "collada",
+    "genesis",
+    "lerobot",
+    "pyroki",
+    "imgui_bundle",
+    "matplotlib",
+    "mujoco",
+    "mujoco_warp",
+    "ovrtx",
+    "PIL",
+    "pxr",
+    "pyglet",
+    "scipy",
+    "superdex",
+    "torch",
+    "trimesh",
+    "uipc",
+    "viser",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+# Markdown is prose here, not source.
+exclude = ["*.md"]

@@ -1,0 +1,62 @@
+name: tests
+
+# Two tiers, neither needing a GPU. The fast tier checks the public surface, the
+# bundled assets and every example's shape. The cpu tier builds and steps real
+# scenes the way `robosimstudio[cpu]` runs them -- MuJoCo's C library for the
+# arm and rigid bodies, SuperDex for the sponge, towel and cable, Newton's tiled
+# tracer for a picture -- with the rtx group left out, as a CPU install leaves
+# it. Scenes on a GPU are the medium tier, which needs an NVIDIA GPU and is run
+# by hand on a GPU machine; no workflow runs it:
+#   uv run python scripts/testrun.py --tier medium
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # pyroki's jaxls needs Python 3.12 syntax; see requires-python.
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-suffix: ${{ matrix.python-version }}
+      - name: Fast tier
+        run: uv run --extra dev --python ${{ matrix.python-version }} python scripts/testrun.py --tier fast
+
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Nothing on a CPU uses the 1.8 GB path tracer the default group brings.
+      UV_NO_GROUP: rtx
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-suffix: cpu-3.12
+      # Warp compiles every kernel for the CPU on first use: the tier took 141 s
+      # cold and 115 s warm when measured, the material examples included. The
+      # key moves with the locked versions.
+      - name: Warp kernel cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/warp
+          key: warp-cpu-${{ hashFiles('uv.lock') }}
+      - name: cpu tier
+        run: uv run --extra cpu --extra dev --no-group rtx --python 3.12 python scripts/testrun.py --tier cpu

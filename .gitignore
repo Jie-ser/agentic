@@ -1,0 +1,92 @@
+# Downloaded source archive (the extracted source is tracked)
+/robosimstudio-main.zip
+
+# Python bytecode, native extensions, and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+.venv/
+venv/
+env/
+ENV/
+__pypackages__/
+.Python
+
+# Python packaging and build output; keep dependency lockfiles tracked
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+wheels/
+pip-wheel-metadata/
+
+# Test, type-checker, linter, and application caches
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.pyre/
+.tox/
+.nox/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+coverage/
+.ipynb_checkpoints/
+
+# JavaScript dependencies and generated output
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/cache/
+.next/
+.nuxt/
+.output/
+.parcel-cache/
+.vite/
+.turbo/
+*.tsbuildinfo
+
+# Local environment settings and private keys; keep example configurations
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+!.env.*.example
+!.env.*.sample
+!.env.*.template
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Logs, process files, and temporary files
+*.log
+*.pid
+*.pid.lock
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Editor-specific local settings and backups
+.idea/
+.vscode/
+*.code-workspace
+*.swp
+*.swo
+*~
+
+# Operating system metadata
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
