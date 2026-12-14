@@ -36,9 +36,9 @@ def main() -> None:
         parser.error('checkpoint and native source must stay inside SPJ_ROOT')
 
     # These are fixed to the user's assigned physical GPU, before importing torch/SAM3.
-    assigned = 'GPU-64962ceb-20a3-35f6-dc74-abd57030518d'
-    if os.environ.get('CUDA_VISIBLE_DEVICES') not in ('7', assigned):
-        parser.error('this deployment is assigned physical GPU 7 only')
+    assigned = '0'
+    if os.environ.get('CUDA_VISIBLE_DEVICES') != assigned:
+        parser.error('this deployment is assigned physical GPU 0 only')
     os.environ['HF_HUB_OFFLINE'] = '1'
     os.environ['TRANSFORMERS_OFFLINE'] = '1'
     import numpy as np

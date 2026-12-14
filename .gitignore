@@ -1,5 +1,20 @@
-# Downloaded source archive (the extracted source is tracked)
-/robosimstudio-main.zip
+# Local deployment, external references and archives
+/project.md
+/real2worlds2real-main/
+/借鉴论文/
+*.zip
+*.7z
+*.rar
+*.tar
+*.tgz
+*.gz
+*.bz2
+*.xz
+*.tar.zst
+*.zst
+*.pt
+*.pth
+*.safetensors
 /.deployment/
 
 # Python bytecode, native extensions, and virtual environments
@@ -93,3 +108,9 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# Local datasets
+/input_data/
+/inputs/
+/agent_prompts/
+/outputs/

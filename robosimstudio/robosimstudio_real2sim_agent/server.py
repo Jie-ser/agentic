@@ -278,6 +278,7 @@ class LiveServer:
         self.snap_n = 0
         self.cmp_n = 0
         self.last_take: dict = {}
+        self.multiview = None
         self.ended: dict[int, dict] = {}
         """How each of the last :data:`RECENT` scripts ended, by serial: a client waits on its own, not the newest."""
         self.takes_written: list[str] = []
@@ -544,6 +545,13 @@ class LiveServer:
                 what, name = self.clicks.get_nowait()
             except queue.Empty:
                 return
+            if what.startswith("multiview_"):
+                try:
+                    self._media_click(what, name)
+                except Exception as exc:
+                    self.last_error = str(exc)
+                    self.session.media_widgets['status'].content = str(exc)
+                continue
             if what == "play":
                 reply = self.dispatch({"cmd": "play", "name": name})  # as `./ctl play` would: refused on an empty page
                 if not reply.get("ok"):
@@ -724,6 +732,13 @@ class LiveServer:
 
     def _ended(self, gen, how: str, error: str = "") -> None:
         meta = self.script_meta.pop(id(gen), None) or {"serial": 0, "name": "", "steps": 0, "wall": time.perf_counter()}
+        if getattr(self, 'multiview', None) is not None and self.multiview.serial == meta['serial']:
+            recorder, self.multiview = self.multiview, None
+            recorder.finish(how)
+            self.session.set_paused(True)
+            from .multiview import refresh_panel
+
+            refresh_panel(self.session)
         self.last_script = {
             "serial": meta["serial"],
             "name": meta["name"],
@@ -1663,6 +1678,55 @@ class LiveServer:
                 "error": f"routine {name!r} returned {type(gen).__name__}, not a generator: it yields as it goes (REFERENCE, Acting)",
             }
         return gen, wants_session
+
+    def _media_click(self, what, value):
+        from .multiview import playback_html, refresh_panel, video_path
+
+        if what == 'multiview_start':
+            reply = self.cmd_record_views(name=value[0], fps=value[1])
+            if not reply['ok']:
+                raise RuntimeError(reply['error'])
+            self.session.media_widgets['status'].content = '正在录制全部视角…'
+        elif what == 'multiview_stop':
+            if self.multiview is not None:
+                self.stop_scripts('recording stopped by user')
+                self.session.set_paused(True)
+        elif what == 'multiview_refresh':
+            refresh_panel(self.session)
+        elif what == 'multiview_play':
+            take, camera = value
+            path = video_path(self.run_dir, take, camera)
+            content = playback_html(path, f'{take} · {camera}')
+            with self.session.server.gui.add_modal('播放已保存录像') as modal:
+                self.session.server.gui.add_html(content)
+                close = self.session.server.gui.add_button('关闭播放器')
+                close.on_click(lambda _: modal.close())
+
+    def cmd_record_views(self, name: str = '', fps: int = 10) -> dict:
+        from .multiview import MultiViewRecorder
+
+        if self.script or self.recorder is not None or self.multiview is not None:
+            return {'ok': False, 'error': '请等待当前动作结束或点击 Reset，再开始录制。'}
+        named = self._routine_named(name)
+        if isinstance(named, dict):
+            return named
+        if not self.sim.cameras or not 1 <= int(fps) <= self.sim.request.physics.control_hz:
+            return {'ok': False, 'error': '场景没有相机或录像帧率超出控制频率。'}
+        self.session.set_paused(True)
+        self.sim.reset()
+        self.sim.sync()
+        recorder = MultiViewRecorder(self, named[0], fps)
+        try:
+            reply = self.cmd_play(name=named[0])
+            if not reply.get('ok'):
+                recorder.finish('failed to start')
+                return reply
+            recorder.serial = reply['serial']
+            self.multiview = recorder
+            return {**reply, 'take': recorder.name, 'directory': str(recorder.folder)}
+        except Exception:
+            recorder.finish('failed to start')
+            raise
 
     def cmd_play(self, name: str = "", record: str = "", every: int = 4, camera: str = "", also: str = "") -> dict:
         """Play a routine the scene file binds, the way its button does."""

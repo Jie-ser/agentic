@@ -1,4 +1,4 @@
-"""Track text-selected objects through a video with native SAM3 on GPU 7."""
+"""Track text-selected objects through a video with native SAM3 on GPU 0."""
 
 from __future__ import annotations
 
@@ -41,9 +41,9 @@ def main() -> None:
     source = Path(os.environ['SAM3_SOURCE']).resolve(strict=True)
     if not source.is_relative_to(root) or not checkpoint.is_relative_to(root):
         parser.error('source and checkpoint must stay inside SPJ_ROOT')
-    assigned = 'GPU-64962ceb-20a3-35f6-dc74-abd57030518d'
-    if os.environ.get('CUDA_VISIBLE_DEVICES') not in ('7', assigned):
-        parser.error('only assigned physical GPU 7 is supported')
+    assigned = '0'
+    if os.environ.get('CUDA_VISIBLE_DEVICES') != assigned:
+        parser.error('only assigned physical GPU 0 is supported')
     os.environ['HF_HUB_OFFLINE'] = '1'
     os.environ['TRANSFORMERS_OFFLINE'] = '1'
     import cv2

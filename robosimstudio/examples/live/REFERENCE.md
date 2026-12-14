@@ -683,3 +683,28 @@ for shut. It is not a width in metres.
 
 Every thing has a unique `name`. `scene.add` refuses a duplicate, and
 `sim["cube"]` looks one up.
+
+### Multi-view recordings and saved-video playback
+
+The Live sidebar's **多视角录像与播放** folder records a selected routine once
+through every scene camera, including cameras attached to moving wrists.
+Choose the routine and 10 or 25 fps, then press **录制全部视角**. The scene resets
+before the run. Recording is refused while another routine is running.
+**停止录制并保存** finishes playable partial videos; Reset and scene reload
+also finalize the partial take. A new timestamped directory prevents overwrite.
+
+Files live in `run/recordings/<timestamp-id>/`: one `camera_XX.mp4` per camera
+and `manifest.json`, which maps camera names to files and records frame rate,
+frame count, simulated duration, wall-clock recording time, and complete/partial
+status. Complete means the routine ended, not that reconstruction accuracy passed.
+
+Select **已保存录像**, choose **播放视角**, and press **播放已保存视频** to open
+an embedded player. Playback reads saved video bytes and never steps physics or
+renders the scene. The catalog survives server restarts. Each embedded video is
+limited to 128 MiB; larger recordings remain available as server files.
+
+Playback time follows simulation time, not recording wall time. A 50 Hz routine
+running for 1000 steps yields 200 frames at 10 fps, exactly 20 seconds, even if
+computing and recording it takes 50 seconds or several minutes. There is no
+extra terminal frame. Durations not aligned to a video-frame interval are rounded
+down by less than one frame. Renderers are reused across all cameras and frames.

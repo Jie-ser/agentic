@@ -74,6 +74,9 @@ class LiveSession(StudioSession):
                 "error": gui.add_markdown(""),
             }
             self._build_buttons()
+            from .multiview import build_panel
+
+            build_panel(self)
             if self.host.ref_image is not None:
                 self.host_widgets["ref"] = gui.add_image(self.host.ref_image, label=self.host.ref_label)
             for label, image in self.host.board.items():
